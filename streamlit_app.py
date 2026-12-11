@@ -9,12 +9,16 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 from native_terminal import native_terminal
-from synthetic_data import CATEGORIES, PRICE_COLUMNS, REFERENCE_DATE, synthetic_session
+from synthetic_data import (
+    CATEGORIES, MA_PERIODS, PRICE_COLUMNS, REFERENCE_DATE,
+    moving_average_options, moving_average_status, synthetic_session,
+)
 
 BASE = Path(__file__).resolve().parent
+MA_STATUS_COLUMNS = tuple(f"MA{period} Status" for period in MA_PERIODS)
 TABLE_COLUMNS = ("Stock", "Category", "LD", "Sector", "Indices", "Current Price",
                  "Daily Change (%)", "RSI", "MACD", "MACD Cross Status", "ADX",
-                 "Volume Ratio", "Today Volume", "Score")
+                 "Volume Ratio", "Today Volume", "Score", *MA_STATUS_COLUMNS)
 RSI_RANGES = {"RSI Above 50": (50, 100), "RSI Above 60": (60, 100),
               "RSI Above 70": (70, 100), "RSI Below 30": (0, 30), "RSI 30-70": (30, 70)}
 
@@ -110,6 +114,10 @@ def render(rows, histories, coverage, disclosure):
     st.set_page_config(page_title="PSX SMART SCANNER — DEMO EDITION", page_icon="📈", layout="wide")
     st.html(BASE / "dashboard.css")
     frame = pd.DataFrame(rows)
+    for period, column in zip(MA_PERIODS, MA_STATUS_COLUMNS):
+        frame[column] = frame["Stock"].map(
+            lambda symbol: moving_average_status(histories.get(symbol, ()), period)
+        )
     dark = st.session_state.get("elite_dark", False)
     scheme = "dark" if dark else "light"
     brand, trading, quick, theme = responsive_columns("scanner_header", [3.4, 1.35, 1.6, .8])
@@ -118,6 +126,10 @@ def render(rows, histories, coverage, disclosure):
             <span class="elite-logo" aria-hidden="true"><i></i></span>
             <div><h1>PSX SMART SCANNER</h1><div class="elite-edition">Demo Edition</div></div></div>""")
         st.caption(disclosure)
+        st.caption(
+            "[PSX Lens (psxlens.com)](https://psxlens.com) — Market Data Provider for the Elite Edition. "
+            "This Demo uses synthetic demonstration data. Technical indicators calculated by this scanner."
+        )
     with trading:
         st.date_input("📅 Trading Date", REFERENCE_DATE, format="DD/MM/YYYY", disabled=True)
         st.caption(f"Reference session: {REFERENCE_DATE}")
@@ -152,9 +164,16 @@ def render(rows, histories, coverage, disclosure):
         sector = sector_col.selectbox("Sector", ["All Sectors", *filter(None, sectors)])
         index = index_col.selectbox("Index", ["All Indices", *indices])
         advanced_query = search_col.text_input("Search Stock", key="advanced_search").strip().casefold()
-        grade_col, macd_col = responsive_columns("indicator_filters", 2)
+        grade_col, macd_col, ma50_col, ma200_col = responsive_columns("indicator_filters", 4)
         grade = grade_col.selectbox("Technical Category", ["All", *CATEGORIES])
         macd = macd_col.selectbox("MACD Cross Status", ["All", *sorted(frame["MACD Cross Status"].dropna().unique())])
+        ma_filters = {
+            column: control.selectbox(
+                column, ["All", *moving_average_options(period)],
+                help=f"Uses the latest {period} valid closes. A breakout or breakdown also needs the preceding average.",
+            )
+            for period, column, control in zip(MA_PERIODS, MA_STATUS_COLUMNS, (ma50_col, ma200_col))
+        }
         rsi_col, spike_col, price_col, volume_col = responsive_columns("range_filters", 4)
         rsi = rsi_col.selectbox("RSI Range", ["All", *RSI_RANGES])
         spike = spike_col.selectbox("Minimum Volume Spike (x)", ["All", "2x+", "3x+", "5x+", "10x+", "20x+", "30x+", "50x+", "100x+"])
@@ -174,6 +193,9 @@ def render(rows, histories, coverage, disclosure):
         filtered = filtered[filtered["Category"].eq(grade)]
     if macd != "All":
         filtered = filtered[filtered["MACD Cross Status"].eq(macd)]
+    for column, status in ma_filters.items():
+        if status != "All":
+            filtered = filtered[filtered[column].eq(status)]
     if rsi != "All":
         low, high = RSI_RANGES[rsi]
         filtered = filtered[filtered["RSI"].between(low, high, inclusive="both" if rsi == "RSI 30-70" else "neither")]

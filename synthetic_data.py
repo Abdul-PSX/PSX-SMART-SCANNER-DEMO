@@ -1,4 +1,5 @@
 from datetime import date
+from math import fsum, isfinite
 from random import Random
 
 import pandas as pd
@@ -10,6 +11,51 @@ PRICE_COLUMNS = ["Date", "Open", "High", "Low", "Close", "Volume"]
 SECTORS = ("Automobile", "Cement", "Chemicals", "Energy", "Engineering",
            "Financials", "Food", "Pharmaceuticals", "Technology", "Textiles")
 INDICES = ("Demo Broad Market", "Demo Liquid", "Demo Select", "Demo All Shares")
+
+MA_PERIODS = (50, 200)
+
+
+def moving_average_options(period):
+    label = f"MA{period}"
+    return [f"Above {label}", f"Below {label}", f"{label} Breakout", f"{label} Breakdown"]
+
+
+def moving_average_status(bars, period):
+    closes = [bar[4] for bar in bars[-(period + 1):]]
+    recent = closes[-period:]
+    if len(recent) < period or not all(
+        close is not None and isfinite(close) and close > 0 for close in recent
+    ):
+        return "Unavailable"
+
+    above, below, breakout, breakdown = moving_average_options(period)
+    change = recent[-1] - fsum(recent) / period
+    if len(closes) > period and closes[0] is not None and isfinite(closes[0]) and closes[0] > 0:
+        previous = closes[-2] - fsum(closes[:-1]) / period
+        if change > 0 and previous <= 0:
+            return breakout
+        if change < 0 and previous >= 0:
+            return breakdown
+    if change > 0:
+        return above
+    if change < 0:
+        return below
+    return f"At MA{period}"
+
+
+def earlier_bars(first_open, first_day, seed):
+    """Extend the series backwards without changing the established Demo candles."""
+    rng = Random(10_000 + seed)
+    days = pd.bdate_range(end=first_day, periods=101).date[:-1]
+    close = first_open
+    history = []
+    for day in reversed(days):
+        opening = close * rng.uniform(.97, 1.03)
+        high = max(opening, close) * rng.uniform(1, 1.03)
+        low = min(opening, close) * rng.uniform(.97, 1)
+        history.append((day.isoformat(), opening, high, low, close, rng.randrange(4000, 3500000)))
+        close = opening
+    return history[::-1]
 
 
 def synthetic_session():
@@ -32,7 +78,12 @@ def synthetic_session():
             price = opening * rng.uniform(.97, 1.03)
             bars.append((day.isoformat(), opening, max(opening, price) * rng.uniform(1, 1.03),
                          min(opening, price) * rng.uniform(.97, 1), price, rng.randrange(4000, 3500000)))
-        histories[symbol] = bars
+        if i % 12 == 0:
+            histories[symbol] = bars[-42:]
+        elif i % 12 == 1:
+            histories[symbol] = bars
+        else:
+            histories[symbol] = earlier_bars(bars[0][1], days[0], i) + bars
         category = category_names[(i * 7) % 6]
         rows.append({
             "Stock": symbol, "Company Name": company, "Sector": SECTORS[i % len(SECTORS)],
