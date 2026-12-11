@@ -1,0 +1,46 @@
+[theme]
+base = "light"
+font = "Inter, sans-serif"
+headingFont = "Inter, sans-serif"
+baseFontSize = 16
+headingFontWeights = [750, 700, 700, 650, 650, 650]
+baseRadius = "medium"
+buttonRadius = "medium"
+showWidgetBorder = true
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-variable.woff2"
+weight = "100 900"
+style = "normal"
+
+[theme.light]
+primaryColor = "#059669"
+backgroundColor = "#F5F7FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#152B49"
+borderColor = "#DCE4EE"
+dataframeHeaderBackgroundColor = "#ECF2F8"
+greenColor = "#067A5A"
+redColor = "#B4233A"
+chartCategoricalColors = ["#087F68", "#3564BE", "#8061B9", "#BB742B", "#B4233A", "#2A7894"]
+
+[theme.dark]
+primaryColor = "#51CDB0"
+backgroundColor = "#101927"
+secondaryBackgroundColor = "#192638"
+textColor = "#EAF1FA"
+borderColor = "#324459"
+dataframeHeaderBackgroundColor = "#22334B"
+greenColor = "#55DBAF"
+redColor = "#FF8897"
+chartCategoricalColors = ["#51CDB0", "#82A9FF", "#BDACFC", "#F6B976", "#FF8897", "#71CBE2"]
+
+[browser]
+gatherUsageStats = false
+
+[server]
+enableStaticServing = true
+
+[client]
+toolbarMode = "viewer"
